@@ -77,7 +77,7 @@ const SUPABASE_URL = 'https://jpsfhjkylbsmxjtxpppq.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_D4yV6C4dJhCT4W-kxIpW-Q_HaIQHdsC';
 const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const GENBA = ['セイミ鹿島','レイズネクスト','朝日航洋','大洗ごみ処理場','ヤクルト二軍','TTC','置き場加工','その他','休み','有給'];
+const GENBA = ['セイミ鹿島','レイズネクスト','大洗ごみ処理場','ヤクルト二軍','TTC','置き場加工','その他','休み','有給'];
 const NO_SHOCHO = ['置き場加工','その他','休み','有給'];
 
 const ALL_STAFF = [
@@ -91,13 +91,11 @@ const ALL_STAFF = [
   {sei:'藤岡',mei:'一美',cat:'shokunin'},
   {sei:'杉山',mei:'昇',cat:'shokunin'},
   {sei:'新堀',mei:'幹太',cat:'shokunin'},
-  {sei:'中村',mei:'信男',cat:'nakamura'},
-  {sei:'中村',mei:'竜治',cat:'nakamura'},
+  {sei:'中村班',mei:'',cat:'nakamura'},
   {sei:'マヘンドラ',mei:'',cat:'tokutei'},
   {sei:'アグス',mei:'',cat:'tokutei'},
   {sei:'ダンディ',mei:'',cat:'jishusei'},
   {sei:'スアル',mei:'',cat:'jishusei'},
-  {sei:'ペブリ',mei:'',cat:'jishusei',unusable:true},
 ];
 
 const CAT_LABELS = {shokucho:'職長',shokunin:'職人',nakamura:'中村班',tokutei:'特定技能',jishusei:'実習生'};
