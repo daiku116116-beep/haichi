@@ -96,8 +96,8 @@ const ALL_STAFF = [
   {sei:'中野班',mei:'',cat:'nakamura'},
   {sei:'マヘンドラ',mei:'',cat:'tokutei'},
   {sei:'アグス',mei:'',cat:'tokutei'},
-  {sei:'ダンディ',mei:'',cat:'jishusei'},
-  {sei:'スアル',mei:'',cat:'jishusei'},
+  {sei:'ダンディ',mei:'',cat:'tokutei'},
+  {sei:'スアル',mei:'',cat:'tokutei'},
   {sei:'ムスティカ',mei:'',cat:'jishusei'},
   {sei:'アリアンタ',mei:'',cat:'jishusei'},
 ];
@@ -339,8 +339,8 @@ function buildShochoRow(g,isSelecting){
   if(!hasShocho) return '';
   const shochoKey='SHOCHO||'+g;
   const shochoNames=assignments[shochoKey]||[];
-  const isTarget=isSelecting&&selected&&categoryOf(selected.key)==='shokucho';
-  const isBlocked=isSelecting&&selected&&categoryOf(selected.key)!=='shokucho';
+  const isTarget=isSelecting&&selected&&(categoryOf(selected.key)==='shokucho'||categoryOf(selected.key)==='nakamura');
+  const isBlocked=isSelecting&&selected&&!(categoryOf(selected.key)==='shokucho'||categoryOf(selected.key)==='nakamura');
   let inner=shochoNames.map(key=>{
     const sc=colorOf(key);
     return `<span class="circle" style="background:${sc.bg};color:${sc.text};margin:1px;" onclick="onChipClick(event,'${key}','${shochoKey}')">${labelOf(key)}</span><span class="chip-del" onclick="onDel(event,'${key}','${shochoKey}')">×</span>`;
