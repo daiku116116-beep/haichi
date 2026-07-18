@@ -455,7 +455,7 @@ function onPoolClick(key){
 async function onShochoClick(e,g){
   e.stopPropagation();
   if(!selected) return;
-  if(categoryOf(selected.key)!=='shokucho') return;
+  if(!(categoryOf(selected.key)==='shokucho'||categoryOf(selected.key)==='nakamura')) return;
   const{key,fromCell}=selected;
   const ck='SHOCHO||'+g;
   if(fromCell){
