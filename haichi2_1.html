@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>現場配置表</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: sans-serif; font-size: 12px; background: #f5f5f0; -webkit-touch-callout: none; }
+#app { padding: 8px; }
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.title { font-size: 15px; font-weight: 500; }
+.btn-group { display: flex; gap: 6px; }
+.reset-btn { font-size: 11px; padding: 4px 10px; border-radius: 6px; border: 0.5px solid #aaa; background: #fff; cursor: pointer; }
+.share-btn { font-size: 11px; padding: 4px 10px; border-radius: 6px; border: 0.5px solid #3C3489; background: #3C3489; color: #fff; cursor: pointer; }
+.hint { font-size: 11px; color: #e06000; margin-bottom: 6px; min-height: 16px; font-weight: 500; }
+.sync-status { font-size: 10px; color: #16a34a; margin-bottom: 4px; }
+.sync-status.offline { color: #dc2626; }
+.sync-status.syncing { color: #ca8a04; }
+.legend { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.legend-item { display: flex; align-items: center; gap: 3px; font-size: 10px; color: #555; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+.week-label { font-size: 12px; font-weight: 500; color: #555; margin-bottom: 4px; }
+.table-wrap { overflow-x: auto; margin-bottom: 4px; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+th { border: 0.5px solid #ccc; background: #f0f0ec; font-size: 10px; padding: 2px 1px; text-align: center; font-weight: 500; color: #555; }
+tfoot th { border-top: 1px solid #bbb; }
+td { border: 0.5px solid #ddd; padding: 2px; text-align: left; vertical-align: top; }
+td.genba { font-weight: 500; background: #f8f8f5; width: 62px; padding: 2px 2px 2px 4px; font-size: 9px; }
+td.cell { width: 36px; }
+.slot { display: flex; align-items: center; min-height: 22px; border-bottom: 0.5px solid #eee; padding: 1px; }
+.slot:last-child { border-bottom: none; }
+.chip-wrap { display: flex; align-items: center; width: 100%; }
+.circle { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 700; flex-shrink: 0; cursor: pointer; }
+.chip-del { width: 15px; height: 15px; border-radius: 50%; font-size: 11px; font-weight: bold; cursor: pointer; color: #fff; opacity: 0.6; background: rgba(0,0,0,0.25); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: auto; }
+.slot-empty { width: 100%; height: 20px; border-radius: 5px; background: #ececec; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #bbb; font-size: 14px; }
+.slot-empty.target { background: #c8f0dc; color: #1D9E75; border: 1.5px dashed #1D9E75; }
+.slot-empty.blocked { background: #f5e0e0; color: #ccc; cursor: not-allowed; }
+.slot-empty.past { background: #f0f0ee; color: #ddd; cursor: not-allowed; }
+.staff-area { margin-bottom: 16px; }
+.staff-section { margin-bottom: 6px; }
+.staff-title { font-size: 11px; color: #666; margin-bottom: 3px; font-weight: 500; }
+.pool { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: #f8f8f5; border-radius: 8px; border: 0.5px solid #ddd; min-height: 36px; }
+.pool-person { display: flex; align-items: center; gap: 2px; cursor: pointer; padding: 2px 4px; border-radius: 8px; }
+.pool-person.selected { background: rgba(0,0,0,0.08); outline: 2px solid #555; }
+.pool-person.week-done { cursor: default; }
+.pcircle { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+@media print {
+  .btn-group, .hint, .staff-area, .sync-status { display: none !important; }
+  body { background: #fff !important; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .slot-empty { display: none !important; }
+  .chip-del { display: none !important; }
+  .table-wrap { overflow: visible !important; }
+  table { width: 100% !important; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <span class="title">現場配置表</span>
+    <div class="btn-group">
+      <button class="share-btn" id="pdf-btn" onclick="printPDF()" style="background:#085041;border-color:#085041;">PDF出力</button>
+      <button class="reset-btn" id="reset-btn" onclick="doReset()">リセット</button>
+    </div>
+  </div>
+  <div class="sync-status" id="syncStatus">🔄 接続中...</div>
+  <div class="hint" id="hint">下から名前をタップ → 空き枠をタップで配置</div>
+  <div class="legend" id="legend"></div>
+  <div id="tables"></div>
+</div>
+<script>
+// ── Supabase 設定 ──────────────────────────────
+const SUPABASE_URL = 'https://jpsfhjkylbsmxjtxpppq.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_D4yV6C4dJhCT4W-kxIpW-Q_HaIQHdsC';
+const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const GENBA = ['セイミ鹿島','レイズネクスト','大洗ごみ処理場','ヤクルト二軍','TTC','産総研つくば','ヤマトプロテック','置き場加工','その他','休み','有給'];
+const NO_SHOCHO = ['置き場加工','その他','休み','有給'];
+
+const ALL_STAFF = [
+  {sei:'新堀',mei:'好広',cat:'shokucho'},
+  {sei:'小沼',mei:'聖児',cat:'shokucho'},
+  {sei:'杉山',mei:'貞幸',cat:'shokucho'},
+  {sei:'田中',mei:'大樹',cat:'shokucho'},
+  {sei:'新堀',mei:'広清',cat:'shokucho'},
+  {sei:'飯田',mei:'啓次郎',cat:'shokucho'},
+  {sei:'菅澤',mei:'利男',cat:'shokunin'},
+  {sei:'藤岡',mei:'一美',cat:'shokunin'},
+  {sei:'杉山',mei:'昇',cat:'shokunin'},
+  {sei:'新堀',mei:'幹太',cat:'shokunin'},
+  {sei:'中村班',mei:'',cat:'nakamura'},
+  {sei:'マヘンドラ',mei:'',cat:'tokutei'},
+  {sei:'アグス',mei:'',cat:'tokutei'},
+  {sei:'ダンディ',mei:'',cat:'jishusei'},
+  {sei:'スアル',mei:'',cat:'jishusei'},
+];
+
+const CAT_LABELS = {shokucho:'職長',shokunin:'職人',nakamura:'中村班',tokutei:'特定技能',jishusei:'実習生'};
+const CAT_ORDER = ['shokucho','shokunin','tokutei','jishusei','nakamura'];
+const PERSONAL_COLORS = {
+  '新堀好広': {bg:'#B91C1C',text:'#fff'},
+  '小沼聖児': {bg:'#0369A1',text:'#fff'},
+  '杉山貞幸': {bg:'#15803D',text:'#fff'},
+  '田中大樹': {bg:'#7C3AED',text:'#fff'},
+  '新堀広清': {bg:'#B45309',text:'#fff'},
+  '飯田啓次郎':{bg:'#0F766E',text:'#fff'},
+  '菅澤利男': {bg:'#C2610A',text:'#fff'},
+  '藤岡一美': {bg:'#9D174D',text:'#fff'},
+  '杉山昇':   {bg:'#1D4ED8',text:'#fff'},
+  '新堀幹太': {bg:'#065F46',text:'#fff'},
+};
+const CAT_COLORS = {
+  shokucho:{bg:'#B91C1C',text:'#fff'},
+  shokunin:{bg:'#C2610A',text:'#fff'},
+  nakamura:{bg:'#185FA5',text:'#fff'},
+  tokutei: {bg:'#854F0B',text:'#fff'},
+  jishusei:{bg:'#72243E',text:'#fff'},
+};
+const DAY_LABELS = ['月','火','水','木','金','土'];
+
+// 日本の祝日（2026年〜2027年）
+const HOLIDAYS = {
+  '2026-01-01': '元日',
+  '2026-01-12': '成人の日',
+  '2026-02-11': '建国記念の日',
+  '2026-02-23': '天皇誕生日',
+  '2026-03-20': '春分の日',
+  '2026-04-29': '昭和の日',
+  '2026-05-03': '憲法記念日',
+  '2026-05-04': 'みどりの日',
+  '2026-05-05': 'こどもの日',
+  '2026-05-06': '振替休日',
+  '2026-07-20': '海の日',
+  '2026-08-11': '山の日',
+  '2026-09-21': '敬老の日',
+  '2026-09-22': '国民の休日',
+  '2026-09-23': '秋分の日',
+  '2026-10-12': 'スポーツの日',
+  '2026-11-03': '文化の日',
+  '2026-11-23': '勤労感謝の日',
+  '2027-01-01': '元日',
+  '2027-01-11': '成人の日',
+  '2027-02-11': '建国記念の日',
+  '2027-02-23': '天皇誕生日',
+  '2027-03-21': '春分の日',
+  '2027-03-22': '振替休日',
+  '2027-04-29': '昭和の日',
+  '2027-05-03': '憲法記念日',
+  '2027-05-04': 'みどりの日',
+  '2027-05-05': 'こどもの日',
+  '2027-07-19': '海の日',
+  '2027-08-11': '山の日',
+  '2027-09-20': '敬老の日',
+  '2027-09-23': '秋分の日',
+  '2027-10-11': 'スポーツの日',
+  '2027-11-03': '文化の日',
+  '2027-11-23': '勤労感謝の日',
+};
+
+function isHoliday(d) {
+  return HOLIDAYS[dateKey(d)] !== undefined;
+}
+
+function buildLabels() {
+  const cnt={};
+  ALL_STAFF.forEach(p=>{ if(p.mei) cnt[p.sei]=(cnt[p.sei]||0)+1; });
+  const L={};
+  ALL_STAFF.forEach(p=>{
+    const k=p.sei+p.mei;
+    if(!p.mei) L[k]=p.sei.slice(0,2);
+    else if(cnt[p.sei]>1) L[k]=p.mei.slice(0,2);
+    else L[k]=p.sei;
+  });
+  return L;
+}
+const LABELS=buildLabels();
+
+function nameKey(p){return p.sei+p.mei;}
+function personByKey(k){return ALL_STAFF.find(p=>nameKey(p)===k);}
+function categoryOf(k){const p=personByKey(k);return p?p.cat:'shokunin';}
+function labelOf(k){return LABELS[k]||k;}
+function colorOf(k){
+  const p=personByKey(k);
+  if(p&&(p.cat==='shokucho'||p.cat==='shokunin')){
+    const full=p.sei+p.mei;
+    if(PERSONAL_COLORS[full]) return PERSONAL_COLORS[full];
+  }
+  return CAT_COLORS[categoryOf(k)]||{bg:'#888',text:'#fff'};
+}
+
+let assignments={};
+let selected=null;
+
+function dateKey(d){
+  const y=d.getFullYear();
+  const m=String(d.getMonth()+1).padStart(2,'0');
+  const dd=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${dd}`;
+}
+function todayDateKey(){return dateKey(new Date());}
+function getMonday(base){
+  const d=new Date(base);
+  d.setHours(0,0,0,0);
+  const dow=d.getDay();
+  const diff=(dow===0)?-6:(1-dow);
+  d.setDate(d.getDate()+diff);
+  return d;
+}
+function weekDates(monday){
+  return Array.from({length:6},(_,i)=>{
+    const d=new Date(monday);
+    d.setDate(monday.getDate()+i);
+    return d;
+  });
+}
+function getWeeks(){
+  const today=new Date();
+  today.setHours(0,0,0,0);
+  const dow=today.getDay();
+  const thisMon=getMonday(today);
+  if(dow===6){
+    const w0=weekDates(thisMon);
+    const mon1=new Date(thisMon); mon1.setDate(thisMon.getDate()+7);
+    const w1=weekDates(mon1);
+    const mon2=new Date(thisMon); mon2.setDate(thisMon.getDate()+14);
+    const w2=weekDates(mon2);
+    return [{label:'今週',dates:w0},{label:'来週',dates:w1},{label:'再来週',dates:w2}];
+  } else {
+    const w0=weekDates(thisMon);
+    const mon1=new Date(thisMon); mon1.setDate(thisMon.getDate()+7);
+    const w1=weekDates(mon1);
+    return [{label:'今週',dates:w0},{label:'来週',dates:w1}];
+  }
+}
+const weeks=getWeeks();
+const todayKey=todayDateKey();
+
+function cellKey(g,dk){return g+'||'+dk;}
+
+function isUsedOnDate(key,dk,excludeCell){
+  return Object.keys(assignments).some(ck=>{
+    if(ck===excludeCell) return false;
+    if(!ck.endsWith('||'+dk)) return false;
+    return (assignments[ck]||[]).includes(key);
+  });
+}
+
+function isWeekFullyUsed(key,week){
+  return week.dates.every(dt=>{
+    const dk=dateKey(dt);
+    if(dk<todayKey) return true;
+    return isUsedOnDate(key,dk,null);
+  });
+}
+
+// ── Supabase連携 ────────────────────────────
+function setStatus(text, cls) {
+  const s = document.getElementById('syncStatus');
+  s.textContent = text;
+  s.className = 'sync-status' + (cls ? ' ' + cls : '');
+}
+
+async function loadFromSupabase() {
+  setStatus('🔄 データ読み込み中...', 'syncing');
+  try {
+    const { data, error } = await sbClient.from('assignments').select('*');
+    if (error) { console.error(error); setStatus('⚠️ 接続エラー', 'offline'); return; }
+    assignments = {};
+    data.forEach(row => {
+      assignments[row.cell_key] = row.staff_keys || [];
+    });
+    setStatus('✅ 同期中（リアルタイム接続）');
+    render();
+  } catch(e) {
+    console.error(e);
+    setStatus('⚠️ 接続エラー', 'offline');
+  }
+}
+
+async function upsertCell(ck, staffKeys) {
+  try {
+    // 既存の行を削除してから挿入（upsertの代わり）
+    await sbClient.from('assignments').delete().eq('cell_key', ck);
+    if (staffKeys.length > 0) {
+      await sbClient.from('assignments').insert({cell_key: ck, staff_keys: staffKeys});
+    }
+  } catch(e) {
+    console.error('upsert error:', e);
+    setStatus('⚠️ 保存エラー', 'offline');
+  }
+}
+
+function setupRealtime() {
+  sbClient.channel('assignments-channel')
+    .on('postgres_changes', {event:'*', schema:'public', table:'assignments'}, (payload)=>{
+      if (payload.eventType === 'DELETE') {
+        if (payload.old && payload.old.cell_key) {
+          delete assignments[payload.old.cell_key];
+        }
+      } else {
+        const row = payload.new;
+        if (row && row.cell_key) {
+          assignments[row.cell_key] = row.staff_keys || [];
+        }
+      }
+      render();
+    })
+    .subscribe();
+}
+
+function printPDF(){window.print();}
+
+function renderLegend(){
+  document.getElementById('legend').innerHTML=CAT_ORDER.map(cat=>{
+    const c=CAT_COLORS[cat];
+    return `<div class="legend-item"><div class="legend-dot" style="background:${c.bg}"></div>${CAT_LABELS[cat]}</div>`;
+  }).join('');
+}
+
+function renderHint(){
+  const hint=document.getElementById('hint');
+  if(selected){
+    const p=personByKey(selected.key);
+    hint.textContent=`「${p?p.sei+p.mei:''}」選択中 → 緑の枠をタップで配置`;
+  } else {
+    hint.textContent='下から名前をタップ → 空き枠をタップで配置';
+  }
+}
+
+function buildShochoRow(g,isSelecting){
+  const hasShocho=!NO_SHOCHO.includes(g);
+  if(!hasShocho) return '';
+  const shochoKey='SHOCHO||'+g;
+  const shochoNames=assignments[shochoKey]||[];
+  const isTarget=isSelecting&&selected&&categoryOf(selected.key)==='shokucho';
+  const isBlocked=isSelecting&&selected&&categoryOf(selected.key)!=='shokucho';
+  let inner=shochoNames.map(key=>{
+    const sc=colorOf(key);
+    return `<span class="circle" style="background:${sc.bg};color:${sc.text};margin:1px;" onclick="onChipClick(event,'${key}','${shochoKey}')">${labelOf(key)}</span><span class="chip-del" onclick="onDel(event,'${key}','${shochoKey}')">×</span>`;
+  }).join('');
+  if(isTarget) inner+=`<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#c8f0dc;color:#1D9E75;border:1.5px dashed #1D9E75;font-size:13px;cursor:pointer;" onclick="onShochoClick(event,'${g}')">+</span>`;
+  else if(!isSelecting) inner+=`<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#ececec;color:#bbb;font-size:13px;">+</span>`;
+  else if(isBlocked) inner+=`<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#f5e0e0;color:#ccc;font-size:13px;">+</span>`;
+  return `<div style="display:flex;align-items:center;gap:2px;padding:2px 0;border-top:0.5px solid #ddd;margin-top:2px;flex-wrap:wrap;"><span style="font-size:8px;color:#888;white-space:nowrap;">職長▶</span>${inner}</div>`;
+}
+
+function buildPoolsHTML(week){
+  let html='<div class="staff-area">';
+  CAT_ORDER.forEach(cat=>{
+    const persons=ALL_STAFF.filter(p=>p.cat===cat);
+    html+=`<div class="staff-section"><div class="staff-title">${CAT_LABELS[cat]}</div><div class="pool">`;
+    persons.forEach(p=>{
+      const key=nameKey(p);
+      const isSel=selected&&selected.key===key&&selected.fromCell===null;
+      const done=isWeekFullyUsed(key,week);
+      const lbl=labelOf(key);
+      const fullName=p.mei?p.sei+' '+p.mei:p.sei;
+      const unusable=p.unusable||false;
+      const pc=colorOf(key);
+      html+=`<div class="pool-person${isSel?' selected':''}${done?' week-done':''}" onclick="${done?'':("onPoolClick('"+key+"')")}" title="${fullName}">
+        <span class="pcircle" style="background:${done?'#ccc':pc.bg};color:${done?'#888':pc.text};">${lbl}</span>
+        <span style="font-size:9px;color:${done?'#bbb':'#555'};margin-left:2px;display:flex;flex-direction:column;line-height:1.4;${done?'text-decoration:line-through;':''}">${fullName}${unusable&&!done?'<span style="font-size:8px;color:#c00;">(つかえない)</span>':''}</span>
+      </div>`;
+    });
+    html+='</div></div>';
+  });
+  html+='</div>';
+  return html;
+}
+
+function renderTables(){
+  const isSelecting=!!selected;
+  let html='';
+  weeks.forEach((week)=>{
+    const range=`${week.dates[0].getMonth()+1}/${week.dates[0].getDate()} 〜 ${week.dates[5].getMonth()+1}/${week.dates[5].getDate()}`;
+    html+=`<div class="week-label">${week.label}（${range}）</div><div class="table-wrap"><table>`;
+
+    const makeHeaderRow=()=>{
+      let r=`<tr><th style="text-align:left;padding-left:4px;width:62px;">現場</th>`;
+      week.dates.forEach((dt,di)=>{
+        const past=dateKey(dt)<todayKey;
+        const isToday=dateKey(dt)===todayKey;
+        const holiday=isHoliday(dt);
+        const isSat=di===5;
+        let style='width:36px;';
+        if(past) style+='color:#bbb;background:#f5f5f3;';
+        else if(isToday) style+='background:#fffbe6;color:#b45309;font-weight:700;';
+        else if(holiday) style+='color:#dc2626;background:#fef2f2;font-weight:700;';
+        else if(isSat) style+='color:#2563eb;';
+        const title=holiday?` title="${HOLIDAYS[dateKey(dt)]}"`:'';
+        r+=`<th style="${style}"${title}>${dt.getMonth()+1}/${dt.getDate()}<br>${DAY_LABELS[di]}</th>`;
+      });
+      return r+'</tr>';
+    };
+
+    html+=`<thead>${makeHeaderRow()}</thead><tbody>`;
+
+    GENBA.forEach(g=>{
+      html+=`<tr><td class="genba"><div>${g}</div>${buildShochoRow(g,isSelecting)}</td>`;
+      week.dates.forEach(dt=>{
+        const dk=dateKey(dt);
+        const ck=cellKey(g,dk);
+        const keys=assignments[ck]||[];
+        const past=dk<todayKey;
+        const blocked=isSelecting&&selected&&isUsedOnDate(selected.key,dk,selected.fromCell);
+        let cellHTML=keys.map(key=>{
+          const c=past?{bg:'#ccc',text:'#fff'}:colorOf(key);
+          return `<div class="slot"><div class="chip-wrap">
+            <span class="circle" style="background:${c.bg};color:${c.text}" ${past?'':'onclick="onChipClick(event,\''+key+'\',\''+ck+'\')"'}>${labelOf(key)}</span>
+            ${(!past)?'<span class="chip-del" onclick="onDel(event,\''+key+'\',\''+ck+'\')">×</span>':''}
+          </div></div>`;
+        }).join('');
+        let eCls=past?'slot-empty past':'slot-empty';
+        let eOc='';
+        if(!past&&isSelecting){
+          eCls=blocked?'slot-empty blocked':'slot-empty target';
+          if(!blocked) eOc=`onEmptyClick(event,'${g}','${dk}')`;
+        }
+        cellHTML+=`<div class="slot"><div class="${eCls}" onclick="${eOc}">+</div></div>`;
+        html+=`<td class="cell" style="${past?'background:#f5f5f3;':''}">${cellHTML}</td>`;
+      });
+      html+='</tr>';
+    });
+
+    html+=`</tbody><tfoot>${makeHeaderRow()}</tfoot></table></div>`;
+    html+=buildPoolsHTML(week);
+  });
+  document.getElementById('tables').innerHTML=html;
+}
+
+function sortByCategory(keys){
+  return [...keys].sort((a,b)=>{
+    const ai=CAT_ORDER.indexOf(categoryOf(a)),bi=CAT_ORDER.indexOf(categoryOf(b));
+    if(ai!==bi) return ai-bi;
+    return ALL_STAFF.findIndex(p=>nameKey(p)===a)-ALL_STAFF.findIndex(p=>nameKey(p)===b);
+  });
+}
+
+function render(){renderHint();renderTables();}
+
+function onChipClick(e,key,ck){e.stopPropagation();selected={key,fromCell:ck};render();}
+
+function onPoolClick(key){
+  selected=(selected&&selected.key===key&&selected.fromCell===null)?null:{key,fromCell:null};
+  render();
+}
+
+async function onShochoClick(e,g){
+  e.stopPropagation();
+  if(!selected) return;
+  if(categoryOf(selected.key)!=='shokucho') return;
+  const{key,fromCell}=selected;
+  const ck='SHOCHO||'+g;
+  if(fromCell){
+    assignments[fromCell]=(assignments[fromCell]||[]).filter(k=>k!==key);
+    await upsertCell(fromCell, assignments[fromCell]);
+  }
+  if(!assignments[ck]) assignments[ck]=[];
+  if(!assignments[ck].includes(key)) assignments[ck].push(key);
+  await upsertCell(ck, assignments[ck]);
+  selected=null;render();
+}
+
+async function onEmptyClick(e,g,dk){
+  e.stopPropagation();
+  if(!selected) return;
+  const{key,fromCell}=selected;
+  const ck=cellKey(g,dk);
+  if(isUsedOnDate(key,dk,fromCell)){selected=null;render();return;}
+  if(fromCell){
+    assignments[fromCell]=(assignments[fromCell]||[]).filter(k=>k!==key);
+    await upsertCell(fromCell, assignments[fromCell]);
+  }
+  if(!assignments[ck]) assignments[ck]=[];
+  if(!assignments[ck].includes(key)) assignments[ck].push(key);
+  assignments[ck]=sortByCategory(assignments[ck]);
+  await upsertCell(ck, assignments[ck]);
+
+  // タップ日から土曜まで一括配置
+  const week=weeks.find(w=>w.dates.some(d=>dateKey(d)===dk));
+  if(week){
+    const si=week.dates.findIndex(d=>dateKey(d)===dk);
+    for (const dt of week.dates.slice(si+1)) {
+      const wdk=dateKey(dt);
+      if(isUsedOnDate(key,wdk,null)) continue;
+      const wck=cellKey(g,wdk);
+      if(!assignments[wck]) assignments[wck]=[];
+      if(!assignments[wck].includes(key)) assignments[wck].push(key);
+      assignments[wck]=sortByCategory(assignments[wck]);
+      await upsertCell(wck, assignments[wck]);
+    }
+  }
+  selected=null;render();
+}
+
+async function onDel(e,key,ck){
+  e.stopPropagation();
+  assignments[ck]=(assignments[ck]||[]).filter(k=>k!==key);
+  await upsertCell(ck, assignments[ck]);
+  if(selected&&selected.key===key&&selected.fromCell===ck) selected=null;
+  render();
+}
+
+async function doReset(){
+  if(!confirm('全員の配置をリセットしますか？みんなのデータが消えますよ！')) return;
+  try {
+    await sbClient.from('assignments').delete().neq('cell_key', '');
+    assignments={};selected=null;render();
+  } catch(e) { console.error(e); }
+}
+
+renderLegend();
+render();
+setupRealtime();
+loadFromSupabase();
+</script>
+</body>
+</html>
