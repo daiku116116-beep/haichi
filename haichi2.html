@@ -77,7 +77,7 @@ const SUPABASE_URL = 'https://jpsfhjkylbsmxjtxpppq.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_D4yV6C4dJhCT4W-kxIpW-Q_HaIQHdsC';
 const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const GENBA = ['セイミ鹿島','レイズネクスト','大洗ごみ処理場','ヤクルト二軍','TTC','TDL','置き場加工','その他','休み','有給'];
+const GENBA = ['セイミ鹿島','レイズネクスト','大洗ごみ処理場','ヤクルト二軍','TTC','産総研つくば','ヤマトプロテック','置き場加工','その他','休み','有給'];
 const NO_SHOCHO = ['置き場加工','その他','休み','有給'];
 
 const ALL_STAFF = [
@@ -92,17 +92,13 @@ const ALL_STAFF = [
   {sei:'杉山',mei:'昇',cat:'shokunin'},
   {sei:'新堀',mei:'幹太',cat:'shokunin'},
   {sei:'中村班',mei:'',cat:'nakamura'},
-  {sei:'金野班',mei:'',cat:'nakamura'},
-  {sei:'中野班',mei:'',cat:'nakamura'},
   {sei:'マヘンドラ',mei:'',cat:'tokutei'},
   {sei:'アグス',mei:'',cat:'tokutei'},
-  {sei:'ダンディ',mei:'',cat:'tokutei'},
-  {sei:'スアル',mei:'',cat:'tokutei'},
-  {sei:'ムスティカ',mei:'',cat:'jishusei'},
-  {sei:'アリアンタ',mei:'',cat:'jishusei'},
+  {sei:'ダンディ',mei:'',cat:'jishusei'},
+  {sei:'スアル',mei:'',cat:'jishusei'},
 ];
 
-const CAT_LABELS = {shokucho:'職長',shokunin:'職人',nakamura:'班',tokutei:'特定技能',jishusei:'実習生'};
+const CAT_LABELS = {shokucho:'職長',shokunin:'職人',nakamura:'中村班',tokutei:'特定技能',jishusei:'実習生'};
 const CAT_ORDER = ['shokucho','shokunin','tokutei','jishusei','nakamura'];
 const PERSONAL_COLORS = {
   '新堀好広': {bg:'#B91C1C',text:'#fff'},
@@ -339,8 +335,8 @@ function buildShochoRow(g,isSelecting){
   if(!hasShocho) return '';
   const shochoKey='SHOCHO||'+g;
   const shochoNames=assignments[shochoKey]||[];
-  const isTarget=isSelecting&&selected&&(categoryOf(selected.key)==='shokucho'||categoryOf(selected.key)==='nakamura');
-  const isBlocked=isSelecting&&selected&&!(categoryOf(selected.key)==='shokucho'||categoryOf(selected.key)==='nakamura');
+  const isTarget=isSelecting&&selected&&categoryOf(selected.key)==='shokucho';
+  const isBlocked=isSelecting&&selected&&categoryOf(selected.key)!=='shokucho';
   let inner=shochoNames.map(key=>{
     const sc=colorOf(key);
     return `<span class="circle" style="background:${sc.bg};color:${sc.text};margin:1px;" onclick="onChipClick(event,'${key}','${shochoKey}')">${labelOf(key)}</span><span class="chip-del" onclick="onDel(event,'${key}','${shochoKey}')">×</span>`;
@@ -455,7 +451,7 @@ function onPoolClick(key){
 async function onShochoClick(e,g){
   e.stopPropagation();
   if(!selected) return;
-  if(!(categoryOf(selected.key)==='shokucho'||categoryOf(selected.key)==='nakamura')) return;
+  if(categoryOf(selected.key)!=='shokucho') return;
   const{key,fromCell}=selected;
   const ck='SHOCHO||'+g;
   if(fromCell){
